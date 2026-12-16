@@ -7,6 +7,14 @@ import type { Room } from './useRoom';
 
 const STALL_MS = 500;
 const RECOVER_MS = 1000;
+/** A jump this far from the room's clock was made by a person. */
+const SCRUB_S = 2;
+const SCRUB_SETTLE_MS = 400;
+
+/** On an iPhone, full screen shows the system's own controls, which act on the video directly. */
+const nativeControls = (video: HTMLVideoElement) =>
+  Boolean((video as HTMLVideoElement & { webkitDisplayingFullscreen?: boolean }).webkitDisplayingFullscreen) &&
+  document.visibilityState === 'visible';
 
 /** Enough is loaded at `at` to play without stopping straight away. */
 function canPlayFrom(video: HTMLVideoElement, at: number): boolean {
@@ -156,24 +164,46 @@ export function useSync({
     const paused = () => {
       if (!running.current || !video.paused || video.ended) return;
       running.current = false;
+      // The viewer pressed pause themselves: that is a command, not an interruption.
+      if (nativeControls(video)) return void send('room:pause', { position: video.currentTime });
       interrupted.current = true;
       report(false);
       resumeSoon();
     };
     const visible = () => interrupted.current && resumeSoon();
+    const played = () => {
+      if (!running.current && nativeControls(video)) send('room:play');
+    };
+    let scrub: ReturnType<typeof setTimeout>;
+    const seeking = () => {
+      const s = latest.current;
+      if (!s || !nativeControls(video)) return;
+      const expected = () => positionAt(latest.current!, serverNow());
+      if (Math.abs(video.currentTime - expected()) < SCRUB_S) return;
+      if (!s.controllers.includes(userId)) return void (video.currentTime = expected());
+      // Dragging fires this many times; send where the finger came to rest.
+      lastSeek.current = Date.now();
+      clearTimeout(scrub);
+      scrub = setTimeout(() => send('room:seek', { position: video.currentTime }), SCRUB_SETTLE_MS);
+    };
 
     video.addEventListener('waiting', waiting);
     video.addEventListener('pause', paused);
+    video.addEventListener('play', played);
+    video.addEventListener('seeking', seeking);
     document.addEventListener('visibilitychange', visible);
     return () => {
       clearTimeout(stall);
       clearTimeout(recover);
+      clearTimeout(scrub);
       interrupted.current = false;
       video.removeEventListener('waiting', waiting);
       video.removeEventListener('pause', paused);
+      video.removeEventListener('play', played);
+      video.removeEventListener('seeking', seeking);
       document.removeEventListener('visibilitychange', visible);
     };
-  }, [live, started, report, videoRef]);
+  }, [live, started, report, send, serverNow, userId, videoRef]);
 
   // Keyboard media keys and lock-screen controls act on the room, not just this video.
   useEffect(() => {

@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { readdir, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import type { Db } from '../db';
+import type { Movie } from '../generated/prisma/client';
 import { getStorageRoot, resolveInStorage } from '../storage/paths';
 import { freeBytes } from '../storage/space';
 import { FORMAT_WHITELIST, probe, type ProbeResult } from './probe';
@@ -37,6 +38,8 @@ export function buildArgs(input: string, output: string, p: ProbeResult, mode: P
   ];
 }
 
+const OUR_PART = /^[a-z0-9]{20,}\.prepared(-\d+)?\.mp4\.part$/;
+
 class NoSpace extends Error {}
 class Cancelled extends Error {}
 
@@ -44,6 +47,7 @@ export function prepareQueue(db: Db, freeSpace: (dir: string) => Promise<number>
   let tail: Promise<unknown> = Promise.resolve();
   let running: { movieId: string; child?: ChildProcess; done: Promise<void> } | undefined;
   const cancelled = new Set<string>();
+  let fileChanged: (movie: Movie) => void = () => {};
 
   function ffmpeg(args: string[], onTime: (seconds: number) => void): Promise<void> {
     return new Promise((resolve, reject) => {
@@ -68,7 +72,8 @@ export function prepareQueue(db: Db, freeSpace: (dir: string) => Promise<number>
     if (!movie || cancelled.has(movieId)) return;
     const root = await getStorageRoot(db);
     const source = resolveInStorage(root, movie.storagePath);
-    const relative = `Movies/${movie.id}.prepared.mp4`;
+    // A new name each time, so an open player never gets bytes from a different film file.
+    const relative = `Movies/${movie.id}.prepared${movie.fileVersion ? `-${movie.fileVersion}` : ''}.mp4`;
     const output = resolveInStorage(root, relative);
     const part = `${output}.part`;
 
@@ -99,10 +104,21 @@ export function prepareQueue(db: Db, freeSpace: (dir: string) => Promise<number>
       }
       if (cancelled.has(movieId)) throw new Cancelled();
       await rename(part, output);
-      await db.movie.updateMany({
+      const updated = await db.movie.update({
         where: { id: movieId },
-        data: { playback: 'ready', preparedPath: relative, prepareProgress: 100, playbackError: null },
+        data: {
+          playback: 'ready',
+          preparedPath: relative,
+          prepareProgress: 100,
+          playbackError: null,
+          previousPlayback: null,
+          fileVersion: { increment: 1 },
+        },
       });
+      fileChanged(updated);
+      if (movie.preparedPath && movie.preparedPath !== relative) {
+        await rm(resolveInStorage(root, movie.preparedPath), { force: true, maxRetries: 5 }).catch(() => {});
+      }
     } catch (error) {
       await rm(part, { force: true, maxRetries: 5 });
       if (cancelled.has(movieId) || error instanceof Cancelled) return;
@@ -110,8 +126,9 @@ export function prepareQueue(db: Db, freeSpace: (dir: string) => Promise<number>
       await db.movie.updateMany({
         where: { id: movieId },
         data: {
-          // An earlier copy, if there is one, still plays.
-          playback: movie.preparedPath ? 'ready' : 'failed',
+          // Whatever played before the attempt still plays.
+          playback: movie.preparedPath ? 'ready' : movie.previousPlayback === 'direct' ? 'direct' : 'failed',
+          previousPlayback: null,
           playbackError: error instanceof NoSpace ? NO_SPACE : 'This film could not be converted.',
           prepareProgress: 0,
         },
@@ -123,9 +140,18 @@ export function prepareQueue(db: Db, freeSpace: (dir: string) => Promise<number>
     /** Marks the film as preparing and queues the job. Jobs run one at a time. */
     enqueue(movieId: string, mode: PrepareMode): Promise<void> {
       cancelled.delete(movieId);
-      const marked = db.movie
-        .updateMany({ where: { id: movieId }, data: { playback: 'preparing', playbackError: null, prepareProgress: 0 } })
-        .then(() => {});
+      const marked = db.movie.findUnique({ where: { id: movieId }, select: { playback: true } }).then(async (movie) => {
+        await db.movie.updateMany({
+          where: { id: movieId },
+          data: {
+            playback: 'preparing',
+            playbackError: null,
+            prepareProgress: 0,
+            // An upload arrives already marked as preparing: it had nothing that played.
+            ...(movie && movie.playback !== 'preparing' ? { previousPlayback: movie.playback } : {}),
+          },
+        });
+      });
       tail = tail
         .then(() => marked)
         .then(() => {
@@ -145,6 +171,11 @@ export function prepareQueue(db: Db, freeSpace: (dir: string) => Promise<number>
       await running.done.catch(() => {});
     },
 
+    /** Told when the file served for a film has changed. */
+    onFileChanged(listener: (movie: Movie) => void) {
+      fileChanged = listener;
+    },
+
     async idle(): Promise<void> {
       await tail;
     },
@@ -158,9 +189,14 @@ export async function recoverPreparations(db: Db): Promise<void> {
   const root = await getStorageRoot(db);
   const folder = resolveInStorage(root, 'Movies');
   for (const name of await readdir(folder).catch(() => [] as string[])) {
-    if (name.endsWith('.part')) await rm(path.join(folder, name), { force: true });
+    // Only our own half-written copies: the folder may hold other people's files.
+    if (OUR_PART.test(name)) await rm(path.join(folder, name), { force: true });
   }
   await db.movie.updateMany({ where: { playback: 'preparing', preparedPath: { not: null } }, data: { playback: 'ready' } });
+  await db.movie.updateMany({
+    where: { playback: 'preparing', previousPlayback: 'direct' },
+    data: { playback: 'direct', playbackError: 'Preparation was interrupted. Try again.', prepareProgress: 0 },
+  });
   await db.movie.updateMany({
     where: { playback: 'preparing' },
     data: { playback: 'failed', playbackError: 'Preparation was interrupted. Try again.', prepareProgress: 0 },

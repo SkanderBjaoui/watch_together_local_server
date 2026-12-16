@@ -13,6 +13,8 @@ export interface RoomMemberState {
 export interface RoomState {
   roomId: string;
   movieId: string | null;
+  /** The film's file version; players reload when it changes. */
+  movieVersion: number;
   seq: number;
   /** What the viewers asked for. */
   intent: 'play' | 'pause';

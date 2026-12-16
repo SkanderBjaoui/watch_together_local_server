@@ -241,6 +241,31 @@ describe('during a room', () => {
   });
 });
 
+describe('one screen per person', () => {
+  const joinAs = (who: Awaited<ReturnType<typeof player>>, code: string, client: string, takeover: boolean) =>
+    who.socket.emitWithAck('room:join', { code, client, takeover }) as Promise<{ ok: boolean; replaced?: boolean }>;
+
+  it('does not let a sleeping device take the room back when it reconnects', async () => {
+    const room = await createRoom();
+    const laptop = await player(t.ownerCookie);
+    await joinAs(laptop, room.inviteCode, 'laptop', true);
+    const phone = await player(t.ownerCookie);
+    await joinAs(phone, room.inviteCode, 'phone', true);
+    const woken = await player(t.ownerCookie);
+    expect(await joinAs(woken, room.inviteCode, 'laptop', false)).toMatchObject({ ok: false, replaced: true });
+    await new Promise((r) => setTimeout(r, 200));
+    expect(phone.flags.replaced).toBe(false);
+  });
+
+  it('lets the same device straight back in while its old connection lingers', async () => {
+    const room = await createRoom();
+    const before = await player(t.ownerCookie);
+    await joinAs(before, room.inviteCode, 'phone', true);
+    const after = await player(t.ownerCookie);
+    expect((await joinAs(after, room.inviteCode, 'phone', false)).ok).toBe(true);
+  });
+});
+
 describe('closing a room', () => {
   it('is for the host or the admin, and tells the viewers', async () => {
     const { room, friend } = await twoPlaying();

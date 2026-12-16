@@ -4,11 +4,13 @@ import { z } from 'zod';
 import type { Db } from '../db';
 import { sameOrigin } from '../middleware/origin';
 import { getSessionUser } from '../services/auth';
-import { isPlayable, publicState, type LiveRoom, type RoomHub } from '../services/rooms';
+import { isPlayable } from '../services/movies';
+import { publicState, type LiveRoom, type RoomHub } from '../services/rooms';
 
 const position = z.number().finite().min(0);
 const schemas = {
-  join: z.object({ code: z.string().min(1).max(100) }),
+  // `client` names one open page; `takeover` is false when it is only reconnecting by itself.
+  join: z.object({ code: z.string().min(1).max(100), client: z.string().max(100).optional(), takeover: z.boolean().default(true) }),
   position: z.object({ position }),
   movie: z.object({ movieId: z.string().min(1).max(100).nullable() }),
   status: z.object({ loadId: z.number().int(), ready: z.boolean(), position }),
@@ -65,6 +67,12 @@ export function attachSockets(server: HttpServer, db: Db, hub: RoomHub) {
         const room = member ? await hub.load(row.id) : null;
         if (!room) return answer(ack, { ok: false, error: 'Open the invite link to join this room first' });
         if (!socket.connected) return;
+        // A device waking up must not snatch the room from the one opened since.
+        const other = room.sockets.get(userId);
+        if (!parsed.data.takeover && other && other !== socket && other.data.clientId !== parsed.data.client) {
+          return answer(ack, { ok: false, replaced: true });
+        }
+        socket.data.clientId = parsed.data.client;
         if (hub.roomOf(socket) && hub.roomOf(socket) !== room) hub.leave(socket);
         hub.join(room, socket);
         answer(ack, { ok: true, state: publicState(room.state) });
@@ -83,7 +91,8 @@ export function attachSockets(server: HttpServer, db: Db, hub: RoomHub) {
       if (movieId && (!movie || !isPlayable(movie))) return;
       // The socket may have been replaced while we were looking the film up.
       if (hub.roomOf(socket) !== room) return;
-      hub.dispatch(room, { type: 'movie', userId, movieId, duration: movie?.duration ?? 0 }, userId);
+      const next = { movieId, duration: movie?.duration ?? 0, movieVersion: movie?.fileVersion ?? 0 };
+      hub.dispatch(room, { type: 'movie', userId, ...next }, userId);
     });
 
     socket.on('room:leave', () => hub.leave(socket));

@@ -27,6 +27,10 @@ export function mediaRoutes(db: Db): Router {
   router.get('/movies/:id', async (req, res) => {
     const movie = await db.movie.findUnique({ where: { id: req.params.id } });
     if (!movie) throw new HttpError(404, 'Film not found');
+    // A player asking for an older file must reload, not receive pieces of a different one.
+    if (req.query.v !== undefined && Number(req.query.v) !== movie.fileVersion) {
+      throw new HttpError(409, 'This film has a new file. Reload to play it.');
+    }
     const file = movie.preparedPath ?? movie.storagePath;
     await sendFile(req, res, await absolute(file), videoMime(file));
   });

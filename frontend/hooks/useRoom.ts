@@ -36,6 +36,9 @@ export function useRoom(code: string): Room {
     let seq = -1;
     let samples: { t0: number; t1: number; serverTime: number }[] = [];
     let timer: ReturnType<typeof setInterval>;
+    // Names this page across its own reconnects. Only a fresh open may take the room from another screen.
+    const client = Math.random().toString(36).slice(2);
+    let joined = false;
     setConnection('connecting');
 
     const ping = async () => {
@@ -57,15 +60,22 @@ export function useRoom(code: string): Room {
       for (let i = 0; i < 5; i++) await ping();
       clearInterval(timer);
       timer = setInterval(ping, PING_EVERY_MS);
-      const reply = (await s.timeout(10_000).emitWithAck('room:join', { code }).catch(() => null)) as {
+      const request = { code, client, takeover: !joined };
+      const reply = (await s.timeout(10_000).emitWithAck('room:join', request).catch(() => null)) as {
         ok: boolean;
+        replaced?: boolean;
         state?: RoomState;
         error?: string;
       } | null;
+      if (reply?.replaced) {
+        setConnection('replaced');
+        return void s.disconnect();
+      }
       if (!reply?.ok) return setError(reply?.error ?? 'The room did not answer. Reload the page.');
       // The server may have restarted and begun counting from an earlier number.
       seq = -1;
       apply(reply.state!);
+      joined = true;
       setError(undefined);
       setConnection('online');
       setSession((n) => n + 1);

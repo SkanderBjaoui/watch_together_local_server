@@ -221,6 +221,16 @@ describe('bookkeeping', () => {
   });
 });
 
+describe('when the film’s file changes', () => {
+  it('stops both on the same spot and reloads, then carries on', () => {
+    const r = room().playing();
+    r.wait(10_400);
+    expect(r.send({ type: 'reload', movieVersion: 2 }).event).toBe('movie');
+    expect(r.state).toMatchObject({ movieId: 'm', movieVersion: 2, phase: 'waiting', intent: 'play' });
+    expect(r.state.position).toBeCloseTo(10, 5);
+  });
+});
+
 describe('a room without a film', () => {
   it('empties and stops when its film is deleted', () => {
     const r = room().playing();

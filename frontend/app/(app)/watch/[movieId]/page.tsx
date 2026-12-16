@@ -39,7 +39,16 @@ export default function WatchPage() {
       <Link href={`/movies/${movieId}`} className={buttonClass('ghost', '-ml-4')}>
         <ArrowLeft className="size-4" /> Back
       </Link>
-      <VideoPlayer movie={movie.data} subtitles={subtitles.data} controller={controller} videoRef={videoRef} resume />
+      {/* If the file is replaced while open, the old one fails, the details reload and the player restarts. */}
+      <VideoPlayer
+        key={movie.data.version}
+        movie={movie.data}
+        subtitles={subtitles.data}
+        controller={controller}
+        videoRef={videoRef}
+        resume
+        onFailure={() => void movie.reload()}
+      />
       <h1 dir="auto" className="text-2xl font-bold">
         {movie.data.displayName}
       </h1>

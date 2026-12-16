@@ -2,6 +2,7 @@ import type { Server as HttpServer } from 'node:http';
 import type { Socket } from 'socket.io';
 import { positionAt, type RoomEvent, type RoomState } from '@wt/shared';
 import type { Db } from '../db';
+import { isPlayable } from './movies';
 import { attachSockets } from '../sockets';
 import { createRuntime, reduce, type RoomAction, type Runtime } from '../sockets/roomState';
 
@@ -14,8 +15,6 @@ export interface LiveRoom {
   sockets: Map<string, Socket>;
   saving: Promise<unknown>;
 }
-
-export const isPlayable = (movie: { playback: string }) => movie.playback === 'direct' || movie.playback === 'ready';
 
 export const publicState = ({ duration: _duration, hostLeftAt: _hostLeftAt, ...state }: Runtime): RoomState => state;
 
@@ -37,6 +36,7 @@ export function roomHub(db: Db) {
         roomId,
         hostId: row.hostId,
         movieId: movie?.id ?? null,
+        movieVersion: movie?.fileVersion ?? 0,
         duration: movie?.duration ?? 0,
         position: Math.min(row.playbackPosition, movie?.duration ?? 0),
         seq: row.seq,
@@ -161,6 +161,15 @@ export function roomHub(db: Db) {
 
     activeRoomIds(): string[] {
       return [...loaded].filter(([, room]) => room.sockets.size > 0).map(([id]) => id);
+    },
+
+    /** The file served for a film changed: rooms showing it reload, or let go of a film that no longer plays. */
+    fileChanged(movie: { id: string; fileVersion: number; playback: string; previousPlayback: string | null }) {
+      for (const room of loaded.values()) {
+        if (room.state.movieId !== movie.id) continue;
+        const action = isPlayable(movie) ? { type: 'reload' as const, movieVersion: movie.fileVersion } : { type: 'unload' as const };
+        dispatch(room, action, null);
+      }
     },
 
     movieDeleted(movieId: string) {

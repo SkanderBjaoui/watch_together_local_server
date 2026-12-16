@@ -8,8 +8,8 @@ import { requireAuth } from '../middleware/auth';
 import { HttpError } from '../middleware/errors';
 import { limiter } from '../middleware/rateLimit';
 import { hashPassword, verifyPassword } from '../services/auth';
-import { toMovieDto } from '../services/movies';
-import { isPlayable, type RoomHub } from '../services/rooms';
+import { isPlayable, toMovieDto } from '../services/movies';
+import type { RoomHub } from '../services/rooms';
 
 const createSchema = z.object({
   name: z.string().trim().min(1).max(60),

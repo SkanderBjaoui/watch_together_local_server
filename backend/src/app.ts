@@ -49,6 +49,7 @@ export function createApp(deps: AppDeps) {
 
   const rooms = roomHub(deps.db);
   app.locals.rooms = rooms;
+  prepare.onFileChanged((movie) => rooms.fileChanged(movie));
 
   const api = Router();
   api.use(express.json({ limit: '100kb' }));

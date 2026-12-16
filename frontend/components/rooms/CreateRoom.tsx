@@ -10,7 +10,7 @@ import { useApi } from '@/hooks/useApi';
 import { api, ApiError } from '@/services/api';
 
 export const playableOnly = (movies: MovieDto[] | undefined) =>
-  (movies ?? []).filter((m) => m.playback === 'direct' || m.playback === 'ready');
+  (movies ?? []).filter((m) => m.playable);
 
 export function CreateRoom({ open, movieId, onClose }: { open: boolean; movieId?: string; onClose(): void }) {
   const router = useRouter();

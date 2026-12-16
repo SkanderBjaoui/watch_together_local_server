@@ -33,6 +33,7 @@ export function VideoPlayer({
   videoRef,
   resume = false,
   overlay,
+  onFailure,
 }: {
   movie: MovieDto;
   subtitles: SubtitleDto[];
@@ -41,6 +42,8 @@ export function VideoPlayer({
   /** Start from where this user last stopped. */
   resume?: boolean;
   overlay?: ReactNode;
+  /** The film stopped loading; its details may have changed. */
+  onFailure?(): void;
 }) {
   const settings = usePlayerSettings(movie.id);
   const container = useRef<HTMLDivElement>(null);
@@ -182,7 +185,7 @@ export function VideoPlayer({
       <video
         ref={videoRef}
         className="wt-video size-full"
-        src={`/media/movies/${movie.id}`}
+        src={`/media/movies/${movie.id}?v=${movie.version}`}
         playsInline
         preload="auto"
         onClick={(e) => {
@@ -207,6 +210,7 @@ export function VideoPlayer({
         }}
         onError={(e) => {
           setLoading(false);
+          onFailure?.();
           setFailure(
             e.currentTarget.error?.code === MediaError.MEDIA_ERR_NETWORK
               ? 'The connection dropped while loading the film.'

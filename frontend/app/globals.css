@@ -33,6 +33,14 @@
     letter-spacing: -0.015em;
     text-wrap: balance;
   }
+  /* Downloaded film names are often one long word; it must wrap, not widen the page. */
+  h1,
+  h2,
+  h3,
+  p,
+  dd {
+    overflow-wrap: anywhere;
+  }
   :focus-visible {
     outline: 2px solid var(--color-beam);
     outline-offset: 2px;

@@ -16,7 +16,8 @@ export type RoomAction =
   | { type: 'play'; userId: string }
   | { type: 'pause'; userId: string; position: number }
   | { type: 'seek'; userId: string; position: number }
-  | { type: 'movie'; userId: string; movieId: string | null; duration: number }
+  | { type: 'movie'; userId: string; movieId: string | null; duration: number; movieVersion?: number }
+  | { type: 'reload'; movieVersion: number }
   | { type: 'status'; userId: string; loadId: number; ready: boolean; position: number }
   | { type: 'unload' }
   | { type: 'tick' };
@@ -31,11 +32,20 @@ export interface Result {
 const MAX_REWIND_S = 3;
 
 export function createRuntime(
-  room: { roomId: string; hostId: string; movieId: string | null; duration: number; position: number; seq: number },
+  room: {
+    roomId: string;
+    hostId: string;
+    movieId: string | null;
+    movieVersion?: number;
+    duration: number;
+    position: number;
+    seq: number;
+  },
   now: number,
 ): Runtime {
   return {
     ...room,
+    movieVersion: room.movieVersion ?? 0,
     intent: 'pause',
     phase: 'paused',
     anchorServerTime: now,
@@ -91,7 +101,12 @@ export function reduce(state: Runtime, action: RoomAction, now: number): Result 
 
   // The film was deleted while the room was open.
   if (action.type === 'unload') {
-    return done(barrier({ ...state, movieId: null, duration: 0, intent: 'pause' }, now, 0), 'movie');
+    return done(barrier({ ...state, movieId: null, movieVersion: 0, duration: 0, intent: 'pause' }, now, 0), 'movie');
+  }
+
+  // The film's file was replaced: everyone loads the new one from the same spot.
+  if (action.type === 'reload') {
+    return done(barrier({ ...state, movieVersion: action.movieVersion }, now, currentPosition(state, now)), 'movie');
   }
 
   if (action.type === 'join') {
@@ -146,7 +161,8 @@ export function reduce(state: Runtime, action: RoomAction, now: number): Result 
       if (action.type === 'seek') {
         return done(barrier(state, now, clamp(action.position, 0, state.duration)), 'seek');
       }
-      return done(barrier({ ...state, movieId: action.movieId, duration: action.duration }, now, 0), 'movie');
+      const movieVersion = action.movieVersion ?? 0;
+      return done(barrier({ ...state, movieId: action.movieId, movieVersion, duration: action.duration }, now, 0), 'movie');
     }
 
     case 'status': {

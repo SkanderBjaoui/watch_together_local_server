@@ -23,6 +23,10 @@ export interface MovieDto {
   videoCodec: string | null;
   audioCodec: string | null;
   playback: Playback;
+  /** Has a file a browser can play right now, even while another copy is being made. */
+  playable: boolean;
+  /** Changes whenever the file served for this film changes. */
+  version: number;
   playbackError: string | null;
   prepareProgress: number;
   hasPoster: boolean;

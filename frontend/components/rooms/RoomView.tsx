@@ -23,10 +23,11 @@ export function RoomView({ info }: { info: RoomDto }) {
   const [copied, setCopied] = useState(false);
   const [showLink, setShowLink] = useState(false);
 
-  const movie = useApi<MovieDto>(state?.movieId ? `/api/movies/${state.movieId}` : null);
+  // The version is in the address so that a replaced file is fetched afresh.
+  const movie = useApi<MovieDto>(state?.movieId ? `/api/movies/${state.movieId}?v=${state.movieVersion}` : null);
   const subtitles = useApi<SubtitleDto[]>(state?.movieId ? `/api/movies/${state.movieId}/subtitles` : null);
   // While a new film loads, the old data is still here; only show a matching pair.
-  const film = movie.data?.id === state?.movieId ? movie.data : undefined;
+  const film = movie.data && movie.data.id === state?.movieId && movie.data.version >= state.movieVersion ? movie.data : undefined;
   const tracks = film && subtitles.data?.every((s) => s.movieId === film.id) ? subtitles.data : undefined;
 
   const canChoose = Boolean(state?.controllers.includes(user.id));
@@ -116,7 +117,7 @@ export function RoomView({ info }: { info: RoomDto }) {
           message={canChoose ? 'Pick one below.' : 'The host has not picked a film yet.'}
         />
       ) : film && tracks ? (
-        <VideoPlayer key={film.id} movie={film} subtitles={tracks} controller={controller} videoRef={videoRef} overlay={overlay} />
+        <VideoPlayer key={`${film.id}:${film.version}`} movie={film} subtitles={tracks} controller={controller} videoRef={videoRef} overlay={overlay} />
       ) : movie.error ? (
         <ErrorState message={movie.error} onRetry={() => void movie.reload()} />
       ) : (

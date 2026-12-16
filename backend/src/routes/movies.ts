@@ -107,9 +107,9 @@ export function movieRoutes(db: Db, prepare: PrepareQueue, rooms: RoomHub): Rout
     await rm(resolveInStorage(await getStorageRoot(db), movie.preparedPath), { force: true, maxRetries: 5 });
     const updated = await db.movie.update({
       where: { id: movie.id },
-      data: { preparedPath: null, playback, prepareProgress: 0, playbackError: null },
+      data: { preparedPath: null, playback, prepareProgress: 0, playbackError: null, fileVersion: { increment: 1 } },
     });
-    if (playback !== 'direct') rooms.movieDeleted(movie.id);
+    rooms.fileChanged(updated);
     res.json(toMovieDto(updated));
   });
 

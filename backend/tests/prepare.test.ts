@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import request from 'supertest';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildArgs, prepareQueue, recoverPreparations } from '../src/services/prepare';
 import { probe, type ProbeResult } from '../src/services/probe';
+import type { roomHub } from '../src/services/rooms';
 import { makeVideo, tempDir } from './helpers/media';
 import { makeLibrary, uploadFile } from './helpers/upload';
 
@@ -151,7 +152,6 @@ describe('after a restart', () => {
   it('marks unfinished jobs failed and removes half-written files', async () => {
     const uploaded = await uploadFile(t.app, t.friendCookie, hevc);
     const part = path.join(t.root, 'Movies', `${uploaded.id}.prepared.mp4.part`);
-    const { writeFileSync, existsSync } = await import('node:fs');
     writeFileSync(part, 'half');
     await t.db.movie.update({ where: { id: uploaded.id }, data: { playback: 'preparing' } });
     await recoverPreparations(t.db);
@@ -169,5 +169,76 @@ describe('deleting during a conversion', () => {
     await request(t.app).delete(`/api/movies/${uploaded.id}`).set('Cookie', t.friendCookie).expect(204);
     await queue().idle();
     expect(readdirSync(path.join(t.root, 'Movies'))).toEqual([]);
+  });
+});
+
+describe('a film that already plays', () => {
+  const direct = async () => {
+    const dir = tempDir();
+    return uploadFile(t.app, t.friendCookie, makeVideo(path.join(dir, 'plays.mp4'), { seconds: 2 }));
+  };
+  const createRoom = (movieId: string) =>
+    request(t.app).post('/api/rooms').set('Cookie', t.ownerCookie).send({ name: 'r', movieId });
+  const hub = () => t.app.locals.rooms as ReturnType<typeof roomHub>;
+
+  it('still plays after a smaller copy fails for lack of space', async () => {
+    const film = await direct();
+    freeSpace = 0;
+    await convert(film.id, 'small').expect(202);
+    await queue().idle();
+    expect(await movie(film.id)).toMatchObject({ playback: 'direct', playbackError: expect.stringContaining('free space') });
+    await createRoom(film.id).expect(201);
+  });
+
+  it('still plays after the server restarts in the middle of a copy', async () => {
+    const film = await direct();
+    await t.db.movie.update({ where: { id: film.id }, data: { playback: 'preparing', previousPlayback: 'direct' } });
+    await recoverPreparations(t.db);
+    expect((await movie(film.id)).playback).toBe('direct');
+  });
+
+  it('stays available, and in its room, while a copy is being made', async () => {
+    const film = await direct();
+    const room = (await createRoom(film.id).expect(201)).body;
+    await t.db.movie.update({ where: { id: film.id }, data: { playback: 'preparing', previousPlayback: 'direct' } });
+    const dto = await request(t.app).get(`/api/movies/${film.id}`).set('Cookie', t.ownerCookie).expect(200);
+    expect(dto.body.playable).toBe(true);
+    expect((await hub().load(room.id))!.state.movieId).toBe(film.id);
+    await createRoom(film.id).expect(201);
+  });
+
+  it('gets a new version with each new copy, refuses the old address and reloads open rooms', async () => {
+    const uploaded = await uploadFile(t.app, t.friendCookie, mkv);
+    await queue().idle();
+    const first = await movie(uploaded.id);
+    expect(first.fileVersion).toBe(1);
+    const room = (await createRoom(uploaded.id).expect(201)).body;
+    const live = (await hub().load(room.id))!;
+    expect(live.state.movieVersion).toBe(1);
+
+    await convert(uploaded.id, 'small').expect(202);
+    await queue().idle();
+    const second = await movie(uploaded.id);
+    expect(second.fileVersion).toBe(2);
+    expect(second.preparedPath).not.toBe(first.preparedPath);
+    expect(existsSync(path.join(t.root, first.preparedPath!))).toBe(false);
+    expect(live.state.movieVersion).toBe(2);
+    const get = (v: number) => request(t.app).get(`/media/movies/${uploaded.id}?v=${v}`).set('Cookie', t.ownerCookie).set('Range', 'bytes=0-9');
+    await get(2).expect(206);
+    await get(1).expect(409);
+  }, 60_000);
+});
+
+describe('tidying after a restart', () => {
+  it('leaves files it did not make', async () => {
+    const movies = path.join(t.root, 'Movies');
+    mkdirSync(movies, { recursive: true });
+    const theirs = path.join(movies, 'holiday.mkv.part');
+    const ours = path.join(movies, `${'a'.repeat(32)}.prepared-3.mp4.part`);
+    writeFileSync(theirs, 'x');
+    writeFileSync(ours, 'x');
+    await recoverPreparations(t.db);
+    expect(existsSync(theirs)).toBe(true);
+    expect(existsSync(ours)).toBe(false);
   });
 });

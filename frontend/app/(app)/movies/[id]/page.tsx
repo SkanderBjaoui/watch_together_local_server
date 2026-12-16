@@ -38,7 +38,7 @@ export default function MoviePage() {
   if (error && !movie) return <ErrorState message={error} onRetry={reload} />;
   if (!movie) return <Spinner />;
 
-  const playable = movie.playback === 'direct' || movie.playback === 'ready';
+  const playable = movie.playable;
   const fail = (e: unknown) => toast(e instanceof ApiError ? e.message : 'That did not work', 'error');
 
   async function save(event: FormEvent<HTMLFormElement>) {

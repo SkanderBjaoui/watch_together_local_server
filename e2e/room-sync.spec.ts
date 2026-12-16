@@ -183,6 +183,31 @@ test('dragging to the very end does not leave the room waiting, and play starts 
   await expect.poll(async () => (await both()).every((p) => !p.paused && p.time < 30)).toBe(true);
 });
 
+test('native full-screen controls, as on an iPhone, act on the room', async () => {
+  const native = (page: Page, value: boolean) =>
+    page.locator('video').evaluate((v, on) => Object.defineProperty(v, 'webkitDisplayingFullscreen', { value: on, configurable: true }), value);
+  await native(owner, true);
+  await native(friend, true);
+
+  await friend.locator('video').evaluate((v: HTMLVideoElement) => v.pause());
+  await expect.poll(paused).toBe(true);
+  await owner.waitForTimeout(2500);
+  expect(await paused()).toBe(true);
+
+  await friend.locator('video').evaluate((v: HTMLVideoElement) => v.play());
+  await expect.poll(playing).toBe(true);
+
+  // The host's scrubbing moves both; the guest's is put back.
+  await owner.locator('video').evaluate((v: HTMLVideoElement) => (v.currentTime = 90));
+  await expect.poll(async () => (await both()).every((p) => p.time > 89 && !p.paused)).toBe(true);
+  await friend.locator('video').evaluate((v: HTMLVideoElement) => (v.currentTime = 10));
+  await expect.poll(async () => (await both()).every((p) => p.time > 89 && !p.paused)).toBe(true);
+  await expect.poll(apart).toBeLessThan(0.3);
+
+  await native(owner, false);
+  await native(friend, false);
+});
+
 test('a viewer who leaves does not stop the other', async () => {
   await friend.close();
   await expect(owner.getByText('Away')).toBeVisible();
@@ -208,4 +233,51 @@ test('a password room asks the other person for it', async () => {
   await page.getByLabel('Room password').fill('popcorn');
   await page.getByRole('button', { name: 'Join' }).click();
   await expect(page.getByRole('heading', { name: 'Secret' })).toBeVisible();
+});
+
+test('a device that drops out and returns does not take over from a newer one', async ({ browser }) => {
+  const asleep = await browser.newContext();
+  const laptop = await asleep.newPage();
+  let offline = false;
+  const open: { close(): void }[] = [];
+  await laptop.route('**/socket.io/**', (route) => (offline ? route.abort() : route.continue()));
+  await laptop.routeWebSocket(/socket\.io/, (ws) => {
+    if (offline) return void ws.close();
+    const server = ws.connectToServer();
+    open.push({ close: () => void (ws.close(), server.close()) });
+  });
+  await signIn(laptop, 'owner');
+  await laptop.goto(roomUrl);
+  await startWatching(laptop);
+
+  offline = true;
+  for (const connection of open.splice(0)) connection.close();
+  await expect(laptop.getByText('Reconnecting')).toBeVisible();
+
+  const newer = await browser.newContext();
+  const phone = await newer.newPage();
+  await signIn(phone, 'owner');
+  await phone.goto(roomUrl);
+  await startWatching(phone);
+
+  offline = false;
+  await expect(laptop.getByText('You opened this room somewhere else')).toBeVisible();
+  await expect(phone.getByRole('button', { name: 'Play', exact: true }).or(phone.getByRole('button', { name: 'Pause' }))).toBeVisible();
+  await expect(phone.getByText('You opened this room somewhere else')).toHaveCount(0);
+  await asleep.close();
+  await newer.close();
+});
+
+test('both players move to the new file when a copy finishes', async () => {
+  await owner.goto(roomUrl);
+  await startWatching(owner);
+  const address = () => owner.locator('video').getAttribute('src');
+  await expect.poll(address).toContain('?v=0');
+  const id = (await address())!.split('/').pop()!.split('?')[0];
+  await owner.evaluate(
+    (movie) => fetch(`/api/movies/${movie}/convert`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"preset":"small"}' }),
+    id,
+  );
+  // This test browser cannot decode the new MP4; what matters is that it asks for it.
+  await expect.poll(address, { timeout: 60_000 }).toContain('?v=1');
 });

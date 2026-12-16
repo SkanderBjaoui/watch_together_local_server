@@ -25,6 +25,12 @@ export const metadataSchema = z.object({
   genre: optionalText(60),
 });
 
+const plays = (playback: string | null) => playback === 'direct' || playback === 'ready';
+
+/** A film being copied keeps playing from the file it already had. */
+export const isPlayable = (movie: { playback: string; previousPlayback: string | null }) =>
+  plays(movie.playback) || (movie.playback === 'preparing' && plays(movie.previousPlayback));
+
 export const toMovieDto = (m: Movie): MovieDto => ({
   id: m.id,
   displayName: m.displayName,
@@ -38,6 +44,8 @@ export const toMovieDto = (m: Movie): MovieDto => ({
   videoCodec: m.videoCodec,
   audioCodec: m.audioCodec,
   playback: m.playback as Playback,
+  playable: isPlayable(m),
+  version: m.fileVersion,
   playbackError: m.playbackError,
   prepareProgress: m.prepareProgress,
   hasPoster: Boolean(m.posterPath),

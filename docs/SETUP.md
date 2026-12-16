@@ -106,6 +106,9 @@ only shared the machine with. Note here what worked: _______________
 - [ ] They can sign in at the `https://…ts.net` address.
 - [ ] Watch five minutes in a room; seek; pause from both sides.
 - [ ] Their subtitle choice does not change yours.
+- [ ] **If either of you uses an iPhone** (only tried in a simulated form so far):
+  the film starts in a room, full screen pause and scrubbing affect both, and
+  closing full screen behaves sensibly.
 - [ ] `tailscale ping <their-device>` says `direct` (fast) or `DERP` (relayed, slower).
 
 Your upload speed limits their picture. A typical 1080p film needs 10 Mbps or
