@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { api, ApiError } from '@/services/api';
@@ -8,6 +8,9 @@ import { api, ApiError } from '@/services/api';
 export default function LoginPage() {
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  // Until the script is running, submitting would only reload an empty form.
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -45,7 +48,7 @@ export default function LoginPage() {
             {error}
           </p>
         )}
-        <Button type="submit" busy={busy} className="w-full">
+        <Button type="submit" busy={busy} disabled={!ready} className="w-full">
           Sign in
         </Button>
       </form>
