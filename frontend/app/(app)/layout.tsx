@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import type { UserDto } from '@wt/shared';
 import { AppShell } from '@/components/layout/AppShell';
 import { SessionContext } from '@/components/layout/Session';
+import { UploadProvider } from '@/components/movies/UploadProvider';
 import { ErrorState, Spinner } from '@/components/ui/States';
 import { useApi } from '@/hooks/useApi';
 
@@ -15,7 +16,9 @@ export default function SignedInLayout({ children }: { children: ReactNode }) {
 
   return (
     <SessionContext.Provider value={{ user: data.user, reload }}>
-      <AppShell>{children}</AppShell>
+      <UploadProvider>
+        <AppShell>{children}</AppShell>
+      </UploadProvider>
     </SessionContext.Provider>
   );
 }

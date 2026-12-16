@@ -13,7 +13,8 @@
     "start": "npm run db:migrate -w backend && concurrently -k -n api,web \"npm run start -w backend\" \"npm run start -w frontend\"",
     "create-admin": "npm run create-admin -w backend",
     "test": "npm test --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test:browser": "playwright test"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",
