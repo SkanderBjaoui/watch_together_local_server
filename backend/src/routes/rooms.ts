@@ -17,15 +17,11 @@ const createSchema = z.object({
   password: z.string().max(200).optional(),
 });
 
-export function roomRoutes(db: Db, hub: RoomHub): Router {
-  const router = Router();
-  router.use(requireAuth(db));
+export const roomInclude = (userId: string) =>
+  ({ movie: true, host: true, members: { where: { userId } } }) satisfies Prisma.RoomInclude;
 
-  const include = (userId: string) =>
-    ({ movie: true, host: true, members: { where: { userId } } }) satisfies Prisma.RoomInclude;
-  type Row = Prisma.RoomGetPayload<{ include: ReturnType<typeof include> }>;
-
-  const toDto = (room: Row): RoomDto => ({
+export function toRoomDto(room: Prisma.RoomGetPayload<{ include: ReturnType<typeof roomInclude> }>, hub: RoomHub): RoomDto {
+  return {
     id: room.id,
     name: room.name,
     inviteCode: room.inviteCode,
@@ -35,17 +31,22 @@ export function roomRoutes(db: Db, hub: RoomHub): Router {
     movie: room.movie ? toMovieDto(room.movie) : null,
     isMember: room.members.length > 0,
     viewers: hub.viewers(room.id),
-  });
+  };
+}
+
+export function roomRoutes(db: Db, hub: RoomHub): Router {
+  const router = Router();
+  router.use(requireAuth(db));
 
   const byCode = async (code: string, userId: string) => {
-    const room = await db.room.findUnique({ where: { inviteCode: code }, include: include(userId) });
+    const room = await db.room.findUnique({ where: { inviteCode: code }, include: roomInclude(userId) });
     if (!room) throw new HttpError(404, 'This room does not exist, or it was closed');
     return room;
   };
 
   router.get('/', async (req, res) => {
-    const found = await db.room.findMany({ include: include(req.user!.id), orderBy: { lastUpdatedAt: 'desc' } });
-    res.json(found.map(toDto));
+    const found = await db.room.findMany({ include: roomInclude(req.user!.id), orderBy: { lastUpdatedAt: 'desc' } });
+    res.json(found.map((room) => toRoomDto(room, hub)));
   });
 
   router.post('/', async (req, res) => {
@@ -63,12 +64,12 @@ export function roomRoutes(db: Db, hub: RoomHub): Router {
         hostId: req.user!.id,
         members: { create: { userId: req.user!.id } },
       },
-      include: include(req.user!.id),
+      include: roomInclude(req.user!.id),
     });
-    res.status(201).json(toDto(room));
+    res.status(201).json(toRoomDto(room, hub));
   });
 
-  router.get('/:code', async (req, res) => void res.json(toDto(await byCode(String(req.params.code), req.user!.id))));
+  router.get('/:code', async (req, res) => void res.json(toRoomDto(await byCode(String(req.params.code), req.user!.id), hub)));
 
   router.post(
     '/:code/join',
@@ -92,7 +93,7 @@ export function roomRoutes(db: Db, hub: RoomHub): Router {
           update: {},
         });
       }
-      res.json(toDto(await byCode(room.inviteCode, userId)));
+      res.json(toRoomDto(await byCode(room.inviteCode, userId), hub));
     },
   );
 

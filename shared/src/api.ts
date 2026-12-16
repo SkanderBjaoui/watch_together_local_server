@@ -96,3 +96,20 @@ export interface RoomDto {
   /** Display names of the people connected right now. */
   viewers: string[];
 }
+
+export interface DashboardDto {
+  continueWatching: { movie: MovieDto; position: number }[];
+  recentlyAdded: MovieDto[];
+  recentlyWatched: MovieDto[];
+  recentRooms: RoomDto[];
+  /** A room someone is connected to right now. */
+  activeRoom: RoomDto | null;
+}
+
+export interface StatusDto {
+  /** `folder` is sent to the admin only. */
+  storage: { folder?: string; usedBytes: number; freeBytes: number | null };
+  server: { uptime: number; version: string; ffmpeg: string | null };
+  tailscale: { installed: boolean; running: boolean; url: string | null };
+  conversionEnabled: boolean;
+}

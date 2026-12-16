@@ -4,10 +4,12 @@ import { createFrontendProxy } from './frontendProxy';
 import { errorHandler, HttpError } from './middleware/errors';
 import { checkOrigin } from './middleware/origin';
 import { authRoutes } from './routes/auth';
+import { dashboardRoutes } from './routes/dashboard';
 import { mediaRoutes } from './routes/media';
 import { movieRoutes } from './routes/movies';
 import { preferenceRoutes } from './routes/preferences';
 import { roomRoutes } from './routes/rooms';
+import { settingsRoutes } from './routes/settings';
 import { subtitleRoutes } from './routes/subtitles';
 import { uploadRoutes } from './routes/uploads';
 import { userRoutes } from './routes/users';
@@ -58,6 +60,8 @@ export function createApp(deps: AppDeps) {
   api.use('/movies', movieRoutes(deps.db, prepare, rooms));
   api.use('/rooms', roomRoutes(deps.db, rooms));
   api.use('/me', preferenceRoutes(deps.db));
+  api.use('/dashboard', dashboardRoutes(deps.db, rooms));
+  api.use('/settings', settingsRoutes(deps.db));
   api.use(subtitleRoutes(deps.db));
   api.use(() => {
     throw new HttpError(404, 'Not found');
