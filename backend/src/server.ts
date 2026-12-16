@@ -14,6 +14,7 @@ const app = createApp({ db, frontendUrl: config.frontendUrl });
 const server = app.listen(config.port, '127.0.0.1', () => {
   console.log(`WatchTogether is running at http://localhost:${config.port}`);
 });
+app.locals.rooms.attach(server);
 // Next's live reload uses a WebSocket in development. Socket.IO handles its own path.
 server.on('upgrade', (req, socket, head) => {
   if (!req.url?.startsWith('/socket.io')) app.locals.frontendUpgrade(req, socket, head);

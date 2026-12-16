@@ -7,10 +7,12 @@ import { authRoutes } from './routes/auth';
 import { mediaRoutes } from './routes/media';
 import { movieRoutes } from './routes/movies';
 import { preferenceRoutes } from './routes/preferences';
+import { roomRoutes } from './routes/rooms';
 import { subtitleRoutes } from './routes/subtitles';
 import { uploadRoutes } from './routes/uploads';
 import { userRoutes } from './routes/users';
 import { prepareQueue } from './services/prepare';
+import { roomHub } from './services/rooms';
 import { uploadService, type OpenWriter } from './services/uploads';
 
 export interface AppDeps {
@@ -43,6 +45,9 @@ export function createApp(deps: AppDeps) {
     if (movie.playback === 'preparing') void prepare.enqueue(movie.id, 'remux').catch(console.error);
   });
 
+  const rooms = roomHub(deps.db);
+  app.locals.rooms = rooms;
+
   const api = Router();
   api.use(express.json({ limit: '100kb' }));
   api.use(checkOrigin);
@@ -50,7 +55,8 @@ export function createApp(deps: AppDeps) {
   api.use('/auth', authRoutes(deps.db));
   api.use('/users', userRoutes(deps.db));
   api.use('/uploads', uploadRoutes(deps.db, uploads));
-  api.use('/movies', movieRoutes(deps.db, prepare));
+  api.use('/movies', movieRoutes(deps.db, prepare, rooms));
+  api.use('/rooms', roomRoutes(deps.db, rooms));
   api.use('/me', preferenceRoutes(deps.db));
   api.use(subtitleRoutes(deps.db));
   api.use(() => {

@@ -18,6 +18,7 @@ export type RoomAction =
   | { type: 'seek'; userId: string; position: number }
   | { type: 'movie'; userId: string; movieId: string | null; duration: number }
   | { type: 'status'; userId: string; loadId: number; ready: boolean; position: number }
+  | { type: 'unload' }
   | { type: 'tick' };
 
 export interface Result {
@@ -88,6 +89,11 @@ export function reduce(state: Runtime, action: RoomAction, now: number): Result 
     return changed ? done(state, 'host') : unchanged;
   }
 
+  // The film was deleted while the room was open.
+  if (action.type === 'unload') {
+    return done(barrier({ ...state, movieId: null, duration: 0, intent: 'pause' }, now, 0), 'movie');
+  }
+
   if (action.type === 'join') {
     const member = { userId: action.userId, displayName: action.displayName, connected: true, ready: false };
     const known = state.members.some((m) => m.userId === action.userId);
@@ -120,7 +126,7 @@ export function reduce(state: Runtime, action: RoomAction, now: number): Result 
     }
 
     case 'play': {
-      if (state.intent === 'play') return unchanged;
+      if (state.intent === 'play' || state.movieId === null) return unchanged;
       const next: Runtime = { ...state, intent: 'play' };
       if (state.duration > 0 && state.position >= state.duration - 0.5) return done(barrier(next, now, 0), 'play');
       return done(allReady(next) ? startPlaying(next, now) : { ...next, phase: 'waiting' }, 'play');

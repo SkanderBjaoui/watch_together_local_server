@@ -82,3 +82,17 @@ export interface UserSettingsDto {
   subtitleColor: string;
   subtitleBackground: SubtitleBackground;
 }
+
+export interface RoomDto {
+  id: string;
+  name: string;
+  inviteCode: string;
+  needsPassword: boolean;
+  hostId: string;
+  hostName: string;
+  movie: MovieDto | null;
+  /** Whether you may connect without giving the password again. */
+  isMember: boolean;
+  /** Display names of the people connected right now. */
+  viewers: string[];
+}

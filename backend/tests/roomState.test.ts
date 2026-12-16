@@ -220,3 +220,17 @@ describe('bookkeeping', () => {
     expect(r.state.position).toBeCloseTo(6, 5);
   });
 });
+
+describe('a room without a film', () => {
+  it('empties and stops when its film is deleted', () => {
+    const r = room().playing();
+    expect(r.send({ type: 'unload' }).event).toBe('movie');
+    expect(r.state).toMatchObject({ movieId: null, duration: 0, position: 0, intent: 'pause', phase: 'paused' });
+  });
+
+  it('cannot be played', () => {
+    const r = room().playing();
+    r.send({ type: 'unload' });
+    expect(r.send({ type: 'play', userId: GUEST }).event).toBeNull();
+  });
+});

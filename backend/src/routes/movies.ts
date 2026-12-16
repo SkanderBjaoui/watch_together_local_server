@@ -9,6 +9,7 @@ import { HttpError } from '../middleware/errors';
 import { smallFile } from '../middleware/smallFile';
 import { deleteMovie, metadataSchema, toMovieDto } from '../services/movies';
 import type { PrepareQueue } from '../services/prepare';
+import type { RoomHub } from '../services/rooms';
 import { decidePlayback, probe } from '../services/probe';
 import { imageType } from '../storage/image';
 import { ensureStorageFolders, getStorageRoot, resolveInStorage } from '../storage/paths';
@@ -20,7 +21,7 @@ const listQuery = z.object({
   sort: z.enum(['added', 'title', 'year']).default('added'),
 });
 
-export function movieRoutes(db: Db, prepare: PrepareQueue): Router {
+export function movieRoutes(db: Db, prepare: PrepareQueue, rooms: RoomHub): Router {
   const router = Router();
   router.use(requireAuth(db));
 
@@ -72,6 +73,7 @@ export function movieRoutes(db: Db, prepare: PrepareQueue): Router {
     }
     await prepare.cancel(movie.id);
     await deleteMovie(db, movie);
+    rooms.movieDeleted(movie.id);
     res.status(204).end();
   });
 
@@ -107,6 +109,7 @@ export function movieRoutes(db: Db, prepare: PrepareQueue): Router {
       where: { id: movie.id },
       data: { preparedPath: null, playback, prepareProgress: 0, playbackError: null },
     });
+    if (playback !== 'direct') rooms.movieDeleted(movie.id);
     res.json(toMovieDto(updated));
   });
 
