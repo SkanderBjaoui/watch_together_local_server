@@ -1,8 +1,13 @@
+import { randomUUID } from 'node:crypto';
+import { rm, writeFile } from 'node:fs/promises';
 import { Router } from 'express';
 import { z } from 'zod';
 import type { Db } from '../db';
 import { requireAdmin, requireAuth } from '../middleware/auth';
 import { HttpError } from '../middleware/errors';
+import { smallFile } from '../middleware/smallFile';
+import { imageType } from '../storage/image';
+import { ensureStorageFolders, getStorageRoot, resolveInStorage } from '../storage/paths';
 import {
   createUser,
   destroyOtherSessions,
@@ -32,6 +37,19 @@ export function userRoutes(db: Db): Router {
   router.patch('/me', async (req, res) => {
     const { displayName } = z.object({ displayName: displayNameSchema }).parse(req.body);
     const user = await db.user.update({ where: { id: req.user!.id }, data: { displayName } });
+    res.json(toUserDto(toSessionUser(user)));
+  });
+
+  router.put('/me/avatar', smallFile(5 * 1024 * 1024), async (req, res) => {
+    const type = req.file && imageType(req.file.buffer);
+    if (!req.file || !type) throw new HttpError(415, 'Choose a JPEG, PNG or WebP image');
+    const root = await getStorageRoot(db);
+    await ensureStorageFolders(root);
+    const relative = `Posters/avatar-${randomUUID()}${type.ext}`;
+    await writeFile(resolveInStorage(root, relative), req.file.buffer);
+    const previous = req.user!.avatar;
+    const user = await db.user.update({ where: { id: req.user!.id }, data: { avatar: relative } });
+    if (previous) await rm(resolveInStorage(root, previous), { force: true });
     res.json(toUserDto(toSessionUser(user)));
   });
 

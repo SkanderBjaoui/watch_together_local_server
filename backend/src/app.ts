@@ -4,6 +4,7 @@ import { createFrontendProxy } from './frontendProxy';
 import { errorHandler, HttpError } from './middleware/errors';
 import { checkOrigin } from './middleware/origin';
 import { authRoutes } from './routes/auth';
+import { mediaRoutes } from './routes/media';
 import { userRoutes } from './routes/users';
 
 export interface AppDeps {
@@ -33,6 +34,13 @@ export function createApp(deps: AppDeps) {
     throw new HttpError(404, 'Not found');
   });
   app.use('/api', api);
+
+  const media = Router();
+  media.use(mediaRoutes(deps.db));
+  media.use(() => {
+    throw new HttpError(404, 'Not found');
+  });
+  app.use('/media', media);
 
   if (deps.frontendUrl) {
     const proxy = createFrontendProxy(deps.frontendUrl);
