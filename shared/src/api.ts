@@ -48,3 +48,37 @@ export interface UploadDto {
 }
 
 export const VIDEO_EXTENSIONS = ['.mp4', '.mkv', '.avi', '.mov', '.webm', '.m4v', '.ts', '.wmv', '.mpg'];
+
+export interface SubtitleDto {
+  id: string;
+  movieId: string;
+  displayName: string;
+  language: string | null;
+  format: 'vtt' | 'ass';
+  originalFilename: string;
+  uploadedById: string | null;
+}
+
+export type SubtitleSize = 'small' | 'medium' | 'large';
+export type SubtitleBackground = 'none' | 'semi' | 'solid';
+
+export interface SubtitleStyle {
+  size: SubtitleSize;
+  color: string;
+  background: SubtitleBackground;
+}
+
+export interface MoviePrefDto {
+  selectedSubtitleId: string | null;
+  subtitleSettings: SubtitleStyle | null;
+  lastPosition: number;
+}
+
+export interface UserSettingsDto {
+  volume: number;
+  muted: boolean;
+  playbackRate: number;
+  subtitleSize: SubtitleSize;
+  subtitleColor: string;
+  subtitleBackground: SubtitleBackground;
+}

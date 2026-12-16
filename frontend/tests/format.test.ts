@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatBytes, formatDuration, guessMetadata } from '../services/format';
+import { formatBytes, formatDuration, guessMetadata, guessSubtitle } from '../services/format';
 
 describe('format', () => {
   it('writes durations like a player does', () => {
@@ -19,5 +19,14 @@ describe('format', () => {
     expect(guessMetadata('The.Grand.Budapest.Hotel.(2014).mp4')).toEqual({ displayName: 'The Grand Budapest Hotel', releaseYear: 2014 });
     expect(guessMetadata('holiday video.mov')).toEqual({ displayName: 'Holiday video', releaseYear: undefined });
     expect(guessMetadata('1917.mkv')).toEqual({ displayName: '1917', releaseYear: undefined });
+  });
+});
+
+describe('guessSubtitle', () => {
+  it('suggests a name and language from the filename', () => {
+    expect(guessSubtitle('interstellar.2014.eng.srt')).toEqual({ displayName: 'English', language: 'en' });
+    expect(guessSubtitle('interstellar.fr.srt')).toEqual({ displayName: 'Français', language: 'fr' });
+    expect(guessSubtitle('film_arabic.ass')).toEqual({ displayName: 'العربية', language: 'ar' });
+    expect(guessSubtitle('My cut v2.vtt')).toEqual({ displayName: 'My cut v2', language: '' });
   });
 });

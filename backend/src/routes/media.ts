@@ -37,6 +37,13 @@ export function mediaRoutes(db: Db): Router {
     await sendFile(req, res, await absolute(movie.posterPath), imageMime(movie.posterPath));
   });
 
+  router.get('/subtitles/:id', async (req, res) => {
+    const subtitle = await db.subtitle.findUnique({ where: { id: req.params.id } });
+    if (!subtitle) throw new HttpError(404, 'Subtitle not found');
+    const type = subtitle.storagePath.endsWith('.vtt') ? 'text/vtt' : 'text/x-ssa';
+    await sendFile(req, res, await absolute(subtitle.storagePath), `${type}; charset=utf-8`);
+  });
+
   router.get('/avatars/:userId', async (req, res) => {
     const user = await db.user.findUnique({ where: { id: req.params.userId } });
     if (!user?.avatar) throw new HttpError(404, 'No avatar');

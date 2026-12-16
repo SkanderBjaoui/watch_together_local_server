@@ -4,7 +4,11 @@ import { HttpError } from './errors';
 
 /** Reads one small file from a multipart field called "file" into memory. */
 export function smallFile(maxBytes: number): RequestHandler {
-  const single = multer({ storage: multer.memoryStorage(), limits: { fileSize: maxBytes, files: 1, fields: 10 } }).single('file');
+  const single = multer({
+    storage: multer.memoryStorage(),
+    // Without this, non-Latin filenames arrive garbled.
+    defParamCharset: 'utf8',
+    limits: { fileSize: maxBytes, files: 1, fields: 10 } }).single('file');
   return (req, res, next) =>
     single(req, res, (error: unknown) => {
       if (!error) return next();

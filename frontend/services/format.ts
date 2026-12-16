@@ -27,3 +27,20 @@ export function guessMetadata(filename: string): { displayName: string; releaseY
     releaseYear: match ? Number(match[2]) : undefined,
   };
 }
+
+export const LANGUAGES = [
+  { code: 'en', name: 'English', words: ['en', 'eng', 'english'] },
+  { code: 'fr', name: 'Français', words: ['fr', 'fre', 'fra', 'french', 'francais', 'français'] },
+  { code: 'ar', name: 'العربية', words: ['ar', 'ara', 'arabic'] },
+  { code: 'ar-TN', name: 'Arabic (Tunisian)', words: ['tn', 'tunisian'] },
+  { code: 'es', name: 'Español', words: ['es', 'spa', 'spanish'] },
+  { code: 'de', name: 'Deutsch', words: ['de', 'ger', 'deu', 'german'] },
+  { code: 'it', name: 'Italiano', words: ['it', 'ita', 'italian'] },
+];
+
+export function guessSubtitle(filename: string): { displayName: string; language: string } {
+  const base = filename.replace(/\.[^.]+$/, '');
+  const last = base.split(/[._\s-]+/).at(-1)?.toLowerCase() ?? '';
+  const language = LANGUAGES.find((l) => l.words.includes(last));
+  return language ? { displayName: language.name, language: language.code } : { displayName: base, language: '' };
+}

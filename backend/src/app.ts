@@ -6,6 +6,8 @@ import { checkOrigin } from './middleware/origin';
 import { authRoutes } from './routes/auth';
 import { mediaRoutes } from './routes/media';
 import { movieRoutes } from './routes/movies';
+import { preferenceRoutes } from './routes/preferences';
+import { subtitleRoutes } from './routes/subtitles';
 import { uploadRoutes } from './routes/uploads';
 import { userRoutes } from './routes/users';
 import { prepareQueue } from './services/prepare';
@@ -49,6 +51,8 @@ export function createApp(deps: AppDeps) {
   api.use('/users', userRoutes(deps.db));
   api.use('/uploads', uploadRoutes(deps.db, uploads));
   api.use('/movies', movieRoutes(deps.db, prepare));
+  api.use('/me', preferenceRoutes(deps.db));
+  api.use(subtitleRoutes(deps.db));
   api.use(() => {
     throw new HttpError(404, 'Not found');
   });

@@ -9,6 +9,7 @@ import { useSession } from '@/components/layout/Session';
 import { MetadataFields, readMetadata } from '@/components/movies/MetadataFields';
 import { PlaybackTools } from '@/components/movies/PlaybackTools';
 import { PlaybackBadge, Poster } from '@/components/movies/Poster';
+import { SubtitleManager } from '@/components/subtitles/SubtitleManager';
 import { Button, buttonClass } from '@/components/ui/Button';
 import { ConfirmDialog, Modal } from '@/components/ui/Modal';
 import { ErrorState, Spinner } from '@/components/ui/States';
@@ -130,6 +131,7 @@ export default function MoviePage() {
         </div>
       </div>
 
+      <SubtitleManager movieId={movie.id} />
       <PlaybackTools movie={movie} onChange={setData} />
 
       <Modal open={editing} title="Edit details" onClose={() => setEditing(false)}>
