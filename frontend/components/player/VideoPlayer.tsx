@@ -176,7 +176,7 @@ export function VideoPlayer({
       ref={container}
       onPointerMove={wake}
       onPointerDown={wake}
-      className={`relative overflow-hidden bg-black ${fullscreen ? 'h-full' : 'aspect-video max-h-[80vh] w-full rounded-xl'} ${visible ? '' : 'cursor-none'}`}
+      className={`relative overflow-hidden bg-black ${fullscreen ? 'h-full' : 'aspect-video max-h-[max(16rem,calc(100dvh-11rem))] w-full rounded-xl'} ${visible ? '' : 'cursor-none'}`}
     >
       <CueStyle style={settings.style} raised={visible} />
       <video
@@ -279,13 +279,14 @@ export function VideoPlayer({
             onChange={(e) => setVolume(Number(e.target.value))}
             className="hidden w-20 accent-beam sm:block"
           />
-          <span className="ml-2 tabular-nums">
+          <span className="ml-1 whitespace-nowrap tabular-nums max-sm:text-xs sm:ml-2">
             {formatDuration(shownTime)} <span className="text-white/60">/ {formatDuration(duration)}</span>
           </span>
 
           <div className="relative ml-auto flex items-center">
             {menu && (
-              <div className="absolute right-0 bottom-12">
+              <div className="absolute right-0 bottom-12 max-sm:fixed max-sm:inset-x-2 max-sm:bottom-20 max-sm:z-40 max-sm:flex max-sm:justify-center">
+                {/* A phone’s player is too short to hold the menu, so there it sits over the page. */}
                 {menu === 'subtitles' ? (
                   <SubtitleMenu
                     subtitles={subtitles}
@@ -316,7 +317,8 @@ export function VideoPlayer({
               </div>
             )}
             <button
-              className={button}
+              // Speed cannot be changed in a room; on a phone the space is better used.
+              className={`${button} ${controller.rateLocked ? 'max-sm:hidden' : ''}`}
               onClick={() => setMenu((m) => (m === 'speed' ? undefined : 'speed'))}
               disabled={controller.rateLocked}
               title={controller.rateLocked ? 'Speed stays at 1× while watching together' : undefined}
