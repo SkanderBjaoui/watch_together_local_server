@@ -1,6 +1,6 @@
 # WatchTogether: design
 
-Date: 2026-12-16. Status: waiting for approval.
+Date: 2026-12-16. Status: approved by the owner on 2026-12-16, with the watch room changes below.
 
 ## Intent
 
@@ -148,22 +148,31 @@ media, and forwards page requests to Next.js. Both listen on 127.0.0.1 only.
 - The server holds the truth: film, position, playing or paused, server time and a
   sequence number. Clients ask; the server applies, numbers and broadcasts. Clients
   ignore old numbers and never echo an applied change back.
-- The host controls play, pause, seek and film changes.
-- Drift, checked every few seconds against a clock offset measured by ping:
-  under 0.3 s ignore; 0.3 to 2 s nudge speed by up to 5%; over 2 s seek, then wait
-  a few seconds before correcting again.
+- **Both viewers can play and pause.** Seeking and changing the film stay with the host.
+- **Starting together:** the server sets a start moment slightly in the future, and
+  both players begin then. On pause, both stop and settle on the same position.
+- **Buffering stops both.** While any connected viewer is loading (during playback,
+  after a seek, on a film change, or when joining), the room waits for everyone,
+  then restarts together. There is no time limit and no way to switch this off.
+  If someone presses pause during a wait, the room stays paused afterwards.
+- Target: the two stay within a fraction of a second of each other. Network delay
+  means exact-to-the-millisecond cannot be promised.
+- Drift, checked about once a second against a clock offset measured by ping:
+  under 0.15 s ignore; 0.15 to 1 s nudge speed by up to 5%; over 1 s seek, then
+  wait a few seconds before correcting again.
 - Browsers block sound until a click, so joining shows a "Start watching" button.
-- On disconnect the other viewer carries on. On return, the client gets the current
-  state and catches up. A server restart brings rooms back paused.
+  The room waits for that click like any other loading.
+- If a viewer disconnects or leaves (not merely loading), the other carries on.
+  On return, the client gets the current state, the room waits while it loads, and
+  both continue. A server restart brings rooms back paused.
 
-### My calls (please check these)
+### My calls (the owner saw these and approved)
 
 1. **Speed in rooms is 1x.** Your speed preference applies when watching alone.
-2. **Host offline for 30 s:** the other viewer may control until the host returns.
-3. **Buffering:** the room pauses up to 30 s for a stalled viewer, then carries on.
-   The host can turn this off.
-4. **Default storage folder** is `C:\WatchTogether`.
-5. **Stored files are renamed** to internal IDs; you see your display names in the app.
+2. **Host offline for 30 s:** the other viewer may also seek and change the film
+   until the host returns.
+3. **Default storage folder** is `C:\WatchTogether`.
+4. **Stored files are renamed** to internal IDs; you see your display names in the app.
 
 ## Data model
 
@@ -172,7 +181,7 @@ with these additions:
 
 - `User.role`; `Session`; `UploadSession` for resuming.
 - `Movie`: genre, uploader, video and audio codec, playback status, prepared-copy path.
-- `Room`: password hash, sequence number, wait-for-buffering setting.
+- `Room`: password hash, sequence number.
 - `UserSettings`: volume, speed, subtitle style and other defaults, per user.
 - Unique `(roomId, userId)` and `(userId, movieId)`.
 - A preference can only point at a subtitle of the same film, enforced in the
