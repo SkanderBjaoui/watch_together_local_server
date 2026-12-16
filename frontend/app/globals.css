@@ -1,0 +1,66 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-night: #08090c;
+  --color-surface: #11131a;
+  --color-raised: #1a1d27;
+  --color-line: #2a2f3d;
+  --color-screen: #edeae3;
+  --color-muted: #9da0ac;
+  --color-beam: #f2b24a;
+  --color-beam-ink: #1d1304;
+  --color-guest: #6fc3df;
+  --color-danger: #ee6b74;
+
+  --font-display: 'Bricolage Grotesque Variable', 'Noto Sans Arabic Variable', system-ui, sans-serif;
+  --font-sans: 'Instrument Sans Variable', 'Noto Sans Arabic Variable', system-ui, sans-serif;
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+  body {
+    background: var(--color-night);
+    color: var(--color-screen);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-beam);
+    outline-offset: 2px;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+/* A projector beam falling across the sign-in screen, warming up once. */
+.beam {
+  background:
+    conic-gradient(from 112deg at -6% -12%, transparent 0deg, rgb(242 178 74 / 0.2) 14deg, rgb(242 178 74 / 0.04) 30deg, transparent 38deg),
+    radial-gradient(60% 45% at 75% 100%, rgb(111 195 223 / 0.08), transparent);
+  animation: warm-up 1.6s ease-out both;
+}
+
+@keyframes warm-up {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

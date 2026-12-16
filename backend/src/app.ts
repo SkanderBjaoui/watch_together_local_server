@@ -1,5 +1,6 @@
 import express, { Router } from 'express';
 import type { Db } from './db';
+import { createFrontendProxy } from './frontendProxy';
 import { errorHandler, HttpError } from './middleware/errors';
 import { checkOrigin } from './middleware/origin';
 import { authRoutes } from './routes/auth';
@@ -7,6 +8,8 @@ import { userRoutes } from './routes/users';
 
 export interface AppDeps {
   db: Db;
+  /** Where Next.js listens. Without it only the API is served. */
+  frontendUrl?: string;
 }
 
 export function createApp(deps: AppDeps) {
@@ -30,6 +33,12 @@ export function createApp(deps: AppDeps) {
     throw new HttpError(404, 'Not found');
   });
   app.use('/api', api);
+
+  if (deps.frontendUrl) {
+    const proxy = createFrontendProxy(deps.frontendUrl);
+    app.locals.frontendUpgrade = proxy.upgrade;
+    app.use(proxy);
+  }
 
   app.use(errorHandler);
   return app;
