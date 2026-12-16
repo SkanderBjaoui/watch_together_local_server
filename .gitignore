@@ -10,3 +10,4 @@ playwright-report/
 next-env.d.ts
 e2e/.sandbox/
 e2e/.media/
+frontend/public/jassub/

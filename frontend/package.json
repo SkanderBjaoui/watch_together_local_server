@@ -4,29 +4,33 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "predev": "node scripts/build-jassub.mjs",
     "dev": "next dev -H 127.0.0.1 -p 4001",
+    "prebuild": "node scripts/build-jassub.mjs",
     "build": "next build",
     "start": "next start -H 127.0.0.1 -p 4001",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@wt/shared": "*",
-    "next": "^16.5.2",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "lucide-react": "^1.93.0",
     "@fontsource-variable/bricolage-grotesque": "^5.3.2",
     "@fontsource-variable/instrument-sans": "^5.3.1",
-    "@fontsource-variable/noto-sans-arabic": "^5.3.1"
+    "@fontsource-variable/noto-sans-arabic": "^5.3.1",
+    "@wt/shared": "*",
+    "jassub": "^2.5.38",
+    "lucide-react": "^1.93.0",
+    "next": "^16.5.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "tailwindcss": "^4.3.5",
     "@tailwindcss/postcss": "^4.3.5",
-    "typescript": "~5.9.3",
+    "@types/node": "^22.20.8",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@types/node": "^22.20.8",
+    "esbuild": "^0.28.2",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~5.9.3",
     "vitest": "^5.1.2"
   }
 }
