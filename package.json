@@ -11,7 +11,7 @@
     "dev": "concurrently -k -n api,web \"npm run dev -w backend\" \"npm run dev -w frontend\"",
     "build": "npm run build -w frontend",
     "start": "npm run db:migrate -w backend && concurrently -k -n api,web \"npm run start -w backend\" \"npm run start -w frontend\"",
-    "create-admin": "npm run create-admin -w backend",
+    "create-admin": "npm run db:migrate -w backend && npm run create-admin -w backend",
     "test": "npm test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test:browser": "playwright test"

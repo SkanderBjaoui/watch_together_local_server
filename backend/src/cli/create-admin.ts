@@ -19,18 +19,26 @@ const rl = createInterface({ input: process.stdin, output, terminal: process.std
 mkdirSync(path.dirname(config.databaseUrl.replace(/^file:/, '')), { recursive: true });
 const db = createDb(config.databaseUrl);
 
-try {
-  const username = await rl.question('Username: ');
-  const displayName = await rl.question('Display name: ');
-  process.stdout.write('Password (8+ characters, not shown): ');
-  hidden = true;
-  const password = await rl.question('');
+// Lines are queued from the start: rl.question() drops any that arrive before it is asked,
+// which happens when answers are pasted together.
+const lines = rl[Symbol.asyncIterator]();
+async function ask(prompt: string, secret = false): Promise<string> {
+  process.stdout.write(prompt);
+  hidden = secret;
+  const { value, done } = await lines.next();
   hidden = false;
-  process.stdout.write('\n');
+  if (secret) process.stdout.write('\n');
+  if (done) throw new Error('Cancelled');
+  return value;
+}
+
+try {
+  const username = await ask('Username: ');
+  const displayName = await ask('Display name: ');
+  const password = await ask('Password (8+ characters, not shown): ', true);
   const user = await createUser(db, { username, displayName, password, role: 'admin' });
   console.log(`Admin "${user.username}" created.`);
 } catch (error) {
-  hidden = false;
   console.error(error instanceof ZodError ? error.issues[0].message : (error as Error).message);
   process.exitCode = 1;
 } finally {

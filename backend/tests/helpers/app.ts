@@ -6,8 +6,8 @@ import { createDb } from '../../src/db';
 
 const migrationsDir = path.join(import.meta.dirname, '../../prisma/migrations');
 
-/** A fresh SQLite database with every migration applied, in its own temp folder. */
-export async function createTestDb() {
+/** A fresh SQLite database file with every migration applied, in its own temp folder. */
+export function createTestDbFile(): string {
   const file = path.join(mkdtempSync(path.join(tmpdir(), 'wt-db-')), 'test.db');
   const raw = new Database(file);
   const names = readdirSync(migrationsDir, { withFileTypes: true })
@@ -16,5 +16,7 @@ export async function createTestDb() {
     .sort();
   for (const name of names) raw.exec(readFileSync(path.join(migrationsDir, name, 'migration.sql'), 'utf8'));
   raw.close();
-  return createDb(`file:${file}`);
+  return `file:${file}`;
 }
+
+export const createTestDb = async () => createDb(createTestDbFile());
