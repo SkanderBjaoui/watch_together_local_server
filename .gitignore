@@ -1,0 +1,10 @@
+node_modules/
+.next/
+.env
+backend/data/
+backend/src/generated/
+.superpowers/
+test-results/
+playwright-report/
+*.tsbuildinfo
+next-env.d.ts

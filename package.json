@@ -1,0 +1,9 @@
+{
+  "name": "watch-together",
+  "private": true,
+  "type": "module",
+  "workspaces": ["shared", "backend", "frontend"],
+  "scripts": {
+    "test": "npm test --workspaces --if-present"
+  }
+}
