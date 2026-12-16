@@ -28,7 +28,7 @@ export const createSchema = z.object({
   metadata: metadataSchema,
 });
 
-type Listener = (movieId: string) => void;
+type Listener = (movie: { id: string; playback: string }) => void;
 
 export function uploadService(db: Db, openWriter: OpenWriter = appendTo) {
   const busy = new Set<string>();
@@ -186,7 +186,7 @@ export function uploadService(db: Db, openWriter: OpenWriter = appendTo) {
           },
         });
         await db.uploadSession.delete({ where: { id } });
-        for (const listener of listeners) listener(movie.id);
+        for (const listener of listeners) listener(movie);
         return toMovieDto(movie);
       });
     },

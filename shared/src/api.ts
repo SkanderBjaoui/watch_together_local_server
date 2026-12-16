@@ -26,6 +26,8 @@ export interface MovieDto {
   playbackError: string | null;
   prepareProgress: number;
   hasPoster: boolean;
+  /** A repackaged or converted copy exists and is what plays. */
+  hasPreparedCopy: boolean;
   uploadedById: string | null;
   createdAt: string;
 }

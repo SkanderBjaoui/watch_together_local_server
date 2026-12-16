@@ -3,10 +3,12 @@ import path from 'node:path';
 import { createApp } from './app';
 import { config } from './config';
 import { createDb } from './db';
+import { recoverPreparations } from './services/prepare';
 import { cleanupStaleUploads } from './services/uploads';
 
 mkdirSync(path.dirname(config.databaseUrl.replace(/^file:/, '')), { recursive: true });
 const db = createDb(config.databaseUrl);
+await recoverPreparations(db);
 const app = createApp({ db, frontendUrl: config.frontendUrl });
 
 const server = app.listen(config.port, '127.0.0.1', () => {

@@ -8,6 +8,7 @@ import { mediaRoutes } from './routes/media';
 import { movieRoutes } from './routes/movies';
 import { uploadRoutes } from './routes/uploads';
 import { userRoutes } from './routes/users';
+import { prepareQueue } from './services/prepare';
 import { uploadService, type OpenWriter } from './services/uploads';
 
 export interface AppDeps {
@@ -16,6 +17,8 @@ export interface AppDeps {
   frontendUrl?: string;
   /** How upload chunks are written; tests swap it to simulate a full disk. */
   openWriter?: OpenWriter;
+  /** Free bytes on the drive holding a folder; tests swap it to simulate a full disk. */
+  freeSpace?: (dir: string) => Promise<number>;
 }
 
 export function createApp(deps: AppDeps) {
@@ -31,6 +34,12 @@ export function createApp(deps: AppDeps) {
 
   const uploads = uploadService(deps.db, deps.openWriter);
   app.locals.uploads = uploads;
+  const prepare = prepareQueue(deps.db, deps.freeSpace);
+  app.locals.prepare = prepare;
+  // Films that only need repackaging are prepared as soon as they arrive.
+  uploads.onMovieAdded((movie) => {
+    if (movie.playback === 'preparing') void prepare.enqueue(movie.id, 'remux').catch(console.error);
+  });
 
   const api = Router();
   api.use(express.json({ limit: '100kb' }));
@@ -39,7 +48,7 @@ export function createApp(deps: AppDeps) {
   api.use('/auth', authRoutes(deps.db));
   api.use('/users', userRoutes(deps.db));
   api.use('/uploads', uploadRoutes(deps.db, uploads));
-  api.use('/movies', movieRoutes(deps.db));
+  api.use('/movies', movieRoutes(deps.db, prepare));
   api.use(() => {
     throw new HttpError(404, 'Not found');
   });

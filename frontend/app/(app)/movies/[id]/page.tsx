@@ -7,6 +7,7 @@ import { ImageUp, Pencil, Play, Trash2, Users } from 'lucide-react';
 import type { MovieDto } from '@wt/shared';
 import { useSession } from '@/components/layout/Session';
 import { MetadataFields, readMetadata } from '@/components/movies/MetadataFields';
+import { PlaybackTools } from '@/components/movies/PlaybackTools';
 import { PlaybackBadge, Poster } from '@/components/movies/Poster';
 import { Button, buttonClass } from '@/components/ui/Button';
 import { ConfirmDialog, Modal } from '@/components/ui/Modal';
@@ -128,6 +129,8 @@ export default function MoviePage() {
           </dl>
         </div>
       </div>
+
+      <PlaybackTools movie={movie} onChange={setData} />
 
       <Modal open={editing} title="Edit details" onClose={() => setEditing(false)}>
         <form method="post" onSubmit={save} className="space-y-3">

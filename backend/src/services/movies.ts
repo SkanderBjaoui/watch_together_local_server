@@ -41,6 +41,7 @@ export const toMovieDto = (m: Movie): MovieDto => ({
   playbackError: m.playbackError,
   prepareProgress: m.prepareProgress,
   hasPoster: Boolean(m.posterPath),
+  hasPreparedCopy: Boolean(m.preparedPath),
   uploadedById: m.uploadedById,
   createdAt: m.createdAt.toISOString(),
 });
