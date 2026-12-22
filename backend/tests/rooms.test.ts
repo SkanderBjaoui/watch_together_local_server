@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { io, type Socket } from 'socket.io-client';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { RoomEvent, RoomState } from '@wt/shared';
+import type { ChatMessage, RoomEvent, RoomState } from '@wt/shared';
 import { createApp } from '../src/app';
 import type { roomHub } from '../src/services/rooms';
 import { loginAs, PASSWORD } from './helpers/auth';
@@ -275,5 +275,62 @@ describe('closing a room', () => {
     await expect.poll(() => friend.flags.closed).toBe(true);
     const list = await request(t.app).get('/api/rooms').set('Cookie', t.friendCookie).expect(200);
     expect(list.body).toEqual([]);
+  });
+});
+
+describe('chat', () => {
+  const inbox = (p: Awaited<ReturnType<typeof player>>) => {
+    const got = { messages: [] as ChatMessage[], typing: 0 };
+    p.socket.on('chat:message', (m: ChatMessage) => got.messages.push(m));
+    p.socket.on('chat:typing', () => (got.typing += 1));
+    return got;
+  };
+  /** A round trip, so anything the server was going to send has arrived. */
+  const settle = async (...players: Awaited<ReturnType<typeof player>>[]) => {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    for (const p of players) await p.socket.emitWithAck('clock:ping', {});
+  };
+
+  it('passes a message to both, trimmed and signed by the server', async () => {
+    const { owner, friend } = await twoPlaying();
+    const [a, b] = [inbox(owner), inbox(friend)];
+    friend.socket.emit('chat:send', { text: '  hi  ', userId: 'someone-else' });
+    await settle(friend, owner);
+    const expected = { id: expect.any(String), userId: t.friend.id, displayName: 'Friend', text: 'hi' };
+    expect(a.messages).toEqual([expected]);
+    expect(b.messages).toEqual([expected]);
+  });
+
+  it('tells the sender the message arrived', async () => {
+    const { friend } = await twoPlaying();
+    await expect(friend.socket.timeout(2000).emitWithAck('chat:send', { text: 'hi' })).resolves.toEqual({ ok: true });
+    await expect(friend.socket.timeout(2000).emitWithAck('chat:send', { text: ' ' })).resolves.toEqual({ ok: false });
+  });
+
+  it('drops blank, oversized and malformed messages', async () => {
+    const { owner, friend } = await twoPlaying();
+    const a = inbox(owner);
+    for (const payload of [{ text: '   ' }, { text: 'x'.repeat(501) }, { text: 5 }, null, { text: 'ok' }]) {
+      friend.socket.emit('chat:send', payload);
+    }
+    await settle(friend, owner);
+    expect(a.messages.map((m) => m.text)).toEqual(['ok']);
+  });
+
+  it('tells only the other person about typing', async () => {
+    const { owner, friend } = await twoPlaying();
+    const [a, b] = [inbox(owner), inbox(friend)];
+    friend.socket.emit('chat:typing', {});
+    await settle(friend, owner);
+    expect([a.typing, b.typing]).toEqual([1, 0]);
+  });
+
+  it('gives nothing to someone who has not joined', async () => {
+    const { owner } = await twoPlaying();
+    const a = inbox(owner);
+    const outsider = await player(t.friendCookie);
+    outsider.socket.emit('chat:send', { text: 'let me in' });
+    await settle(outsider, owner);
+    expect(a.messages).toEqual([]);
   });
 });

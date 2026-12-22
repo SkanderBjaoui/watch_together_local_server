@@ -1,4 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import type { Server as HttpServer } from 'node:http';
+import type { ChatMessage } from '@wt/shared';
 import { Server, type Socket } from 'socket.io';
 import { z } from 'zod';
 import type { Db } from '../db';
@@ -12,6 +14,7 @@ const schemas = {
   // `client` names one open page; `takeover` is false when it is only reconnecting by itself.
   join: z.object({ code: z.string().min(1).max(100), client: z.string().max(100).optional(), takeover: z.boolean().default(true) }),
   position: z.object({ position }),
+  chat: z.object({ text: z.string().trim().min(1).max(500) }),
   movie: z.object({ movieId: z.string().min(1).max(100).nullable() }),
   status: z.object({ loadId: z.number().int(), ready: z.boolean(), position }),
 };
@@ -93,6 +96,19 @@ export function attachSockets(server: HttpServer, db: Db, hub: RoomHub) {
       if (hub.roomOf(socket) !== room) return;
       const next = { movieId, duration: movie?.duration ?? 0, movieVersion: movie?.fileVersion ?? 0 };
       hub.dispatch(room, { type: 'movie', userId, ...next }, userId);
+    });
+
+    // Answered, so that a box is only left empty once the message is really through.
+    socket.on('chat:send', (payload, ack) => {
+      const parsed = schemas.chat.safeParse(payload);
+      const room = hub.roomOf(socket);
+      if (!parsed.success || !room) return answer(ack, { ok: false });
+      const message: ChatMessage = { id: randomUUID(), userId, displayName: socket.data.displayName as string, text: parsed.data.text };
+      io.to(room.state.roomId).emit('chat:message', message);
+      answer(ack, { ok: true });
+    });
+    on('chat:typing', z.object({}), (room) => {
+      socket.to(room.state.roomId).emit('chat:typing');
     });
 
     socket.on('room:leave', () => hub.leave(socket));

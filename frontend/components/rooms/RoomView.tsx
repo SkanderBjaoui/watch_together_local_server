@@ -11,8 +11,10 @@ import { fieldClass } from '@/components/ui/Input';
 import { EmptyState, ErrorState, Spinner } from '@/components/ui/States';
 import { useApi } from '@/hooks/useApi';
 import { useRoom } from '@/hooks/useRoom';
+import { allowNotifications } from '@/services/notify';
 import { useSync } from '@/hooks/useSync';
 import { playableOnly } from './CreateRoom';
+import { RoomChat } from './RoomChat';
 import { Seats } from './Seats';
 
 export function RoomView({ info }: { info: RoomDto }) {
@@ -22,6 +24,7 @@ export function RoomView({ info }: { info: RoomDto }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [copied, setCopied] = useState(false);
   const [showLink, setShowLink] = useState(false);
+  const [draft, setDraft] = useState('');
 
   // The version is in the address so that a replaced file is fetched afresh.
   const movie = useApi<MovieDto>(state?.movieId ? `/api/movies/${state.movieId}?v=${state.movieVersion}` : null);
@@ -84,7 +87,13 @@ export function RoomView({ info }: { info: RoomDto }) {
     <>
       {!started && (
         <div className="absolute inset-0 grid place-content-center gap-3 bg-black/75 p-4 text-center">
-          <Button className="mx-auto min-h-12 px-6 text-base" onClick={start}>
+          <Button
+            className="mx-auto min-h-12 px-6 text-base"
+            onClick={() => {
+              start();
+              allowNotifications();
+            }}
+          >
             Start watching
           </Button>
           <p className="text-sm text-muted">The film waits until you are in.</p>
@@ -95,6 +104,7 @@ export function RoomView({ info }: { info: RoomDto }) {
           {banner}
         </p>
       )}
+      {started && <RoomChat room={room} userId={user.id} draft={draft} setDraft={setDraft} />}
     </>
   );
 

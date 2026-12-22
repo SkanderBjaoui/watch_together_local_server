@@ -132,6 +132,137 @@ test('subtitles and volume are personal', async () => {
   expect(await playing()).toBe(true);
 });
 
+test('chat reaches both, stays out of the way and leaves the film alone', async () => {
+  const box = (page: Page) => page.getByRole('textbox', { name: 'Chat message' });
+  const chat = (page: Page) => page.getByTestId('room-chat');
+
+  await box(friend).click();
+  await friend.keyboard.type('f k hello');
+  await friend.keyboard.press('Enter');
+  for (const page of [owner, friend]) await expect(chat(page).getByText('f k hello')).toBeVisible();
+  await expect(box(friend)).toHaveValue('');
+  await expect(box(friend)).toBeFocused();
+  expect(await playing()).toBe(true);
+  expect(await friend.evaluate(() => Boolean(document.fullscreenElement))).toBe(false);
+
+  await owner.waitForTimeout(6000);
+  for (const page of [owner, friend]) await expect(chat(page)).toHaveAttribute('data-shown', 'false');
+
+  await box(owner).click();
+  await expect(chat(owner)).toHaveAttribute('data-shown', 'true');
+  await owner.keyboard.type('مرحبا');
+  await owner.waitForTimeout(500);
+  expect(await chat(friend).getAttribute('data-shown')).toBe('false');
+  await owner.waitForTimeout(6000);
+  await expect(chat(owner)).toHaveAttribute('data-shown', 'true');
+  await expect(box(owner)).toHaveValue('مرحبا');
+  await owner.keyboard.press('Enter');
+  await owner.keyboard.press('Escape');
+  await expect(box(owner)).not.toBeFocused();
+  await expect(chat(friend).getByText('مرحبا')).toBeVisible();
+
+  // On a phone, even a very long message must not reach the controls.
+  await friend.setViewportSize({ width: 390, height: 844 });
+  await box(friend).click();
+  await box(friend).fill('a'.repeat(500));
+  await friend.keyboard.press('Enter');
+  await friend.locator('video').hover({ position: { x: 20, y: 20 } });
+  const bottom = await chat(friend).boundingBox().then((b) => b!.y + b!.height);
+  const seek = (await friend.getByRole('slider', { name: 'Seek' }).boundingBox())!;
+  expect(bottom).toBeLessThan(seek.y);
+  await friend.keyboard.press('Escape');
+  await friend.setViewportSize({ width: 1280, height: 720 });
+});
+
+test('a faded chat stays on screen, blurred, and notifies of a new message', async () => {
+  const chat = (page: Page) => page.getByTestId('room-chat');
+  const notes = (page: Page) => page.evaluate(() => (window as unknown as { notes: string[][] }).notes);
+  // Stand in for the operating system, which a test browser has no way to look at.
+  for (const page of [owner, friend]) {
+    await page.evaluate(() => {
+      const seen: string[][] = [];
+      (window as unknown as { notes: string[][] }).notes = seen;
+      Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'granted' });
+      ServiceWorkerRegistration.prototype.showNotification = async (title, options) => void seen.push([title, options!.body!]);
+    });
+  }
+  const send = async (text: string) => {
+    const box = owner.getByRole('textbox', { name: 'Chat message' });
+    await box.click();
+    await box.fill(text);
+    await owner.keyboard.press('Enter');
+    await expect(chat(friend).getByText(text)).toBeAttached();
+  };
+
+  await owner.waitForTimeout(6000);
+  await expect.soft(chat(friend)).toHaveCSS('opacity', '0.5', { timeout: 2000 });
+  await expect.soft(chat(friend)).toHaveCSS('filter', 'blur(2px)', { timeout: 2000 });
+
+  await send('psst');
+  await expect(chat(friend)).toHaveAttribute('data-shown', 'true');
+  await expect(chat(friend)).toHaveCSS('filter', 'none');
+  await expect.poll(() => notes(friend), { timeout: 3000 }).toEqual([['Owner', 'psst']]);
+  // Nothing for your own message, nor while the other can already see the chat.
+  await send('still there');
+  await friend.waitForTimeout(500);
+  expect(await notes(friend)).toHaveLength(1);
+  expect(await notes(owner)).toEqual([]);
+  await owner.keyboard.press('Escape');
+});
+
+test('chat stays usable on a phone with a full list', async () => {
+  const box = friend.getByRole('textbox', { name: 'Chat message' });
+  const chat = friend.getByTestId('room-chat');
+  const list = chat.getByRole('log');
+  await friend.setViewportSize({ width: 390, height: 844 });
+  await box.click();
+  for (const text of ['one', 'أهلا', 'three']) {
+    await box.fill(text);
+    await friend.keyboard.press('Enter');
+    await expect(chat.getByText(text)).toBeAttached();
+  }
+  // The name is isolated on its own, so the colon stays beside it whatever the message's direction.
+  await expect.soft(list.locator('li bdi').last()).toHaveText('You', { useInnerText: false, timeout: 1000 });
+  // iPhones zoom the page into anything smaller.
+  await expect.soft(box).toHaveCSS('font-size', '16px', { timeout: 1000 });
+
+  // Nothing may lie over the box.
+  await friend.locator('video').hover({ position: { x: 20, y: 20 } });
+  expect
+    .soft(await box.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === el;
+    }))
+    .toBe(true);
+
+  // A long message can be scrolled back to its sender.
+  await box.fill('b'.repeat(500));
+  await friend.keyboard.press('Enter');
+  await expect(chat.getByText('b'.repeat(500))).toBeAttached();
+  await list.hover({ position: { x: 100, y: 10 }, force: true });
+  // As far back as the start of that message.
+  const back = await list.evaluate((el) => el.querySelector('li:last-child')!.getBoundingClientRect().top - el.getBoundingClientRect().top);
+  await friend.mouse.wheel(0, back);
+  await expect.soft(list.locator('li bdi').last()).toBeInViewport({ timeout: 1000 });
+  expect.soft(await list.evaluate((el) => {
+    const name = el.querySelector('li:last-child bdi')!.getBoundingClientRect();
+    return name.top >= el.getBoundingClientRect().top - 1;
+  })).toBe(true);
+
+  // Pressing the messages starts writing too.
+  await friend.keyboard.press('Escape');
+  await box.evaluate((el: HTMLInputElement) => el.blur());
+  await list.click({ position: { x: 100, y: 10 }, force: true });
+  await expect.soft(box).toBeFocused({ timeout: 1000 });
+
+  // A stray space does not pin the chat open.
+  await box.focus();
+  await friend.keyboard.press('Space');
+  await friend.waitForTimeout(6000);
+  await expect.soft(chat).toHaveAttribute('data-shown', 'false', { timeout: 1000 });
+  await friend.setViewportSize({ width: 1280, height: 720 });
+});
+
 test('the room fits a desktop and a phone screen', async ({}, info) => {
   // On a small laptop the whole player, controls included, is on screen without scrolling.
   await owner.evaluate(() => scrollTo(0, 0));
@@ -172,6 +303,20 @@ test('while one cannot load, both wait; when it loads, both carry on', async () 
   await expect.poll(playing).toBe(true);
   await expect.poll(apart).toBeLessThan(0.3);
   await friend.unroute('**/media/movies/**');
+});
+
+test('a half written message survives a change of film', async () => {
+  const box = friend.getByRole('textbox', { name: 'Chat message' });
+  await box.click();
+  await box.fill('half a thought');
+  const before = (await player(friend)).src;
+  await owner.getByLabel('Film').selectOption({ label: 'Room Film One' });
+  await expect.poll(async () => (await player(friend)).src).not.toBe(before);
+  await expect.soft(box).toHaveValue('half a thought', { timeout: 3000 });
+  await expect.soft(box).toBeFocused({ timeout: 1000 });
+  await box.fill('');
+  await box.evaluate((el: HTMLInputElement) => el.blur());
+  await expect.poll(playing).toBe(true);
 });
 
 test('dragging to the very end does not leave the room waiting, and play starts over', async () => {
@@ -280,4 +425,26 @@ test('both players move to the new file when a copy finishes', async () => {
   );
   // This test browser cannot decode the new MP4; what matters is that it asks for it.
   await expect.poll(address, { timeout: 60_000 }).toContain('?v=1');
+});
+
+test('a message the server never gets goes back into the box', async ({ browser }) => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.routeWebSocket(/socket\.io/, (ws) => {
+    const server = ws.connectToServer();
+    // A link that has silently died, as far as chat is concerned.
+    ws.onMessage((message) => {
+      if (!String(message).includes('chat:send')) server.send(message);
+    });
+  });
+  await signIn(page, 'friend');
+  await page.goto(roomUrl);
+  await startWatching(page);
+  const box = page.getByRole('textbox', { name: 'Chat message' });
+  await box.click();
+  await box.fill('are you there');
+  await page.keyboard.press('Enter');
+  await expect(box).toHaveValue('');
+  await expect(box).toHaveValue('are you there', { timeout: 10_000 });
+  await context.close();
 });

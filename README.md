@@ -22,6 +22,11 @@ Then open <http://localhost:4000>, or your Tailscale address from another device
 2. **Library** — open a film to add subtitles (SRT, VTT, ASS, SSA).
 3. **Rooms** — make a room, send the invite link, press **Start watching**, then play.
 
+While watching together you can chat: press the top right of the film, type,
+and press **Enter**. After 5 quiet seconds the chat turns faint and blurred; a
+new message brings it back, and sends a notification if you allowed them when you
+pressed **Start watching**. Chat is not saved.
+
 Both people can play and pause. Seeking and changing the film belong to the host,
 or to the other person once the host has been away for 30 seconds.
 

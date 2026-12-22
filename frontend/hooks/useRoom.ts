@@ -2,24 +2,31 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
-import { estimateOffset, type RoomEvent, type RoomState } from '@wt/shared';
+import { estimateOffset, type ChatMessage, type RoomEvent, type RoomState } from '@wt/shared';
 
 export type Connection = 'connecting' | 'online' | 'offline' | 'replaced' | 'closed';
 
 export interface Room {
   state: RoomState | undefined;
   send(event: string, payload?: object): void;
+  /** Sends a chat message; false when it cannot be shown to have arrived. */
+  say(text: string): Promise<boolean>;
   /** The server's clock, as best we can tell. */
   serverNow(): number;
   connection: Connection;
   /** Rises on every (re)join, so anything already reported must be sent again. */
   session: number;
   error: string | undefined;
+  /** Recent chat, newest last. It lives only as long as this page. */
+  messages: ChatMessage[];
+  /** Rises each time the other person types. */
+  typed: number;
   /** Take the room back after it was opened somewhere else. */
   reconnect(): void;
 }
 
 const PING_EVERY_MS = 30_000;
+const KEPT_MESSAGES = 50;
 
 export function useRoom(code: string): Room {
   const [state, setState] = useState<RoomState>();
@@ -27,6 +34,8 @@ export function useRoom(code: string): Room {
   const [session, setSession] = useState(0);
   const [error, setError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [typed, setTyped] = useState(0);
   const socket = useRef<Socket>(undefined);
   const offset = useRef(0);
 
@@ -81,6 +90,8 @@ export function useRoom(code: string): Room {
       setSession((n) => n + 1);
     });
     s.on('room:event', (event: RoomEvent) => apply(event.state));
+    s.on('chat:message', (message: ChatMessage) => setMessages((all) => [...all, message].slice(-KEPT_MESSAGES)));
+    s.on('chat:typing', () => setTyped((n) => n + 1));
     s.on('room:replaced', () => {
       setConnection('replaced');
       s.disconnect();
@@ -110,9 +121,17 @@ export function useRoom(code: string): Room {
     connection,
     session,
     error,
+    messages,
+    typed,
     send: useCallback((event, payload = {}) => {
       // Nothing is queued while offline: a stale command must not fire on reconnect.
       if (socket.current?.connected) socket.current.emit(event, payload);
+    }, []),
+    say: useCallback(async (text) => {
+      const s = socket.current;
+      if (!s?.connected) return false;
+      const reply = (await s.timeout(5000).emitWithAck('chat:send', { text }).catch(() => null)) as { ok: boolean } | null;
+      return Boolean(reply?.ok);
     }, []),
     serverNow: useCallback(() => Date.now() + offset.current, []),
     reconnect: useCallback(() => setAttempt((n) => n + 1), []),

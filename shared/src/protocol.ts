@@ -32,6 +32,14 @@ export interface RoomState {
   controllers: string[];
 }
 
+/** Passed on as it arrives; the server keeps none of it. */
+export interface ChatMessage {
+  id: string;
+  userId: string;
+  displayName: string;
+  text: string;
+}
+
 export type RoomEventType = 'play' | 'pause' | 'seek' | 'movie' | 'wait' | 'resume' | 'join' | 'leave' | 'host';
 
 export interface RoomEvent {
